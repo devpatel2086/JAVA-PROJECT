@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign In — StockPro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/main.css">
+<style>
+  .login-submit{width:100%;padding:.6rem;font-size:.9rem}
+  .g_id_signin{margin-top:0!important}
+  .sp-btn-google{
+    width:100%;padding:.52rem;border-radius:7px;border:1px solid #e2e8f0;
+    background:#fff;font-size:.875rem;font-weight:600;color:#374151;
+    display:flex;align-items:center;justify-content:center;gap:.6rem;cursor:pointer;
+    transition:background .15s ease;
+  }
+  .sp-btn-google:hover{background:#f9fafb}
+</style>
+</head>
+<body class="login-page">
+
+<div class="login-wrap">
+  <!-- Left branding panel -->
+  <div class="login-left">
+    <div class="login-logo">
+      <div class="login-logo-box"><i class="bi bi-box-seam"></i></div>
+      <span class="login-logo-name">StockPro</span>
+    </div>
+    <h1>Smart Industrial<br>Inventory Management</h1>
+    <p>Gain complete visibility over your warehouse. Track stock movements, prevent shortages, and optimise reorder cycles — all in one unified platform.</p>
+    <div class="login-features">
+      <div class="login-feature"><i class="bi bi-shield-check"></i> Role-based access control (RBAC)</div>
+      <div class="login-feature"><i class="bi bi-graph-up"></i> AI-powered demand forecasting (Python/Flask)</div>
+      <div class="login-feature"><i class="bi bi-bell"></i> Real-time low-stock alerts</div>
+      <div class="login-feature"><i class="bi bi-file-earmark-spreadsheet"></i> CSV export &amp; full audit trail</div>
+      <div class="login-feature"><i class="bi bi-lock-fill"></i> JWT authentication &amp; BCrypt hashing</div>
+    </div>
+  </div>
+
+  <!-- Right form panel -->
+  <div class="login-right">
+    <div style="margin-bottom:1.5rem">
+      <h2 style="font-size:1.3rem;font-weight:800;letter-spacing:-.02em;margin-bottom:.25rem">Welcome back</h2>
+      <p style="font-size:.86rem;color:#64748b">Sign in to your StockPro workspace</p>
+    </div>
+
+    <div class="login-tabs">
+      <button class="login-tab active" onclick="switchTab('signin')">Sign In</button>
+      <button class="login-tab"        onclick="switchTab('register')">Create Account</button>
+    </div>
+
+    <!-- ── Sign-in panel ── -->
+    <div id="panel-signin" class="login-panel active">
+      <div id="alert-signin" class="sp-alert error" style="display:none"></div>
+
+      <div class="sp-form-group">
+        <label class="sp-label">Email address</label>
+        <input id="si-email" type="email" class="sp-input" placeholder="you@company.com" autocomplete="email">
+      </div>
+      <div class="sp-form-group">
+        <label class="sp-label">Password</label>
+        <input id="si-pass" type="password" class="sp-input" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button id="si-btn" class="sp-btn sp-btn-primary login-submit" onclick="doSignIn()">
+        <i class="bi bi-box-arrow-in-right"></i> Sign In
+      </button>
+
+      <div id="google-wrap" style="display:none">
+        <div class="or-divider">or</div>
+        <div id="g_id_onload" data-callback="handleGoogleToken" data-auto_prompt="false"></div>
+        <div class="g_id_signin" data-type="standard" data-theme="outline"
+             data-text="signin_with" data-size="large" data-width="360"></div>
+      </div>
+
+      <p style="margin-top:1.2rem;font-size:.78rem;color:#94a3b8;text-align:center">
+        Default admin: <code>admin@stockpro.local</code> / <code>ChangeMe123!</code>
+      </p>
+    </div>
+
+    <!-- ── Register panel ── -->
+    <div id="panel-register" class="login-panel">
+      <div id="alert-register" class="sp-alert error" style="display:none"></div>
+
+      <div class="sp-form-group">
+        <label class="sp-label">Full name <span class="req">*</span></label>
+        <input id="reg-name" type="text" class="sp-input" placeholder="Rahul Mehta">
+      </div>
+      <div class="sp-form-group">
+        <label class="sp-label">Work email <span class="req">*</span></label>
+        <input id="reg-email" type="email" class="sp-input" placeholder="rahul@company.com">
+      </div>
+      <div class="sp-form-group">
+        <label class="sp-label">Password <span class="req">*</span></label>
+        <input id="reg-pass" type="password" class="sp-input" placeholder="Min 8 chars, 1 uppercase, 1 digit">
+      </div>
+      <button id="reg-btn" class="sp-btn sp-btn-primary login-submit" onclick="doRegister()">
+        <i class="bi bi-person-plus"></i> Create Account
+      </button>
+      <p style="margin-top:.75rem;font-size:.78rem;color:#94a3b8;text-align:center">
+        New accounts receive <strong>Staff</strong> role. Contact admin to upgrade.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+function switchTab(id) {
+  const tabKeys = ['signin','register'];
+  document.querySelectorAll('.login-tab').forEach((t,i) =>
+    t.classList.toggle('active', tabKeys[i] === id));
+  document.querySelectorAll('.login-panel').forEach((p,i) =>
+    p.classList.toggle('active', tabKeys[i] === id));
+}
+
+async function doSignIn() {
+  const btn   = document.getElementById('si-btn');
+  const email = document.getElementById('si-email').value.trim();
+  const pass  = document.getElementById('si-pass').value;
+  UI.alertHide('alert-signin');
+
+  if (!email || !pass) return UI.alertBox('alert-signin','Please enter email and password.');
+  UI.btnLoad(btn, true, 'Signing in…');
+  try {
+    const data = await API.post('/auth/login', { email, password: pass });
+    API.saveAuth(data);
+    location.href = 'dashboard.html';
+  } catch(e) {
+    UI.alertBox('alert-signin', e.message || 'Invalid credentials. Please try again.');
+  } finally { UI.btnLoad(btn, false); }
+}
+
+async function doRegister() {
+  const btn   = document.getElementById('reg-btn');
+  const name  = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass  = document.getElementById('reg-pass').value;
+  UI.alertHide('alert-register');
+
+  if (!name||!email||!pass) return UI.alertBox('alert-register','All fields are required.');
+  UI.btnLoad(btn, true, 'Creating account…');
+  try {
+    const data = await API.post('/auth/register', { email, fullName: name, password: pass });
+    API.saveAuth(data);
+    location.href = 'dashboard.html';
+  } catch(e) {
+    UI.alertBox('alert-register', e.message || 'Registration failed.');
+  } finally { UI.btnLoad(btn, false); }
+}
+
+async function handleGoogleToken(response) {
+  try {
+    const data = await API.post('/auth/google', { idToken: response.credential });
+    API.saveAuth(data);
+    location.href = 'dashboard.html';
+  } catch(e) {
+    UI.alertBox('alert-signin','Google sign-in failed: ' + e.message);
+  }
+}
+
+(async () => {
+  try {
+    const cfg = await fetch('/api/auth/config').then(r => r.json());
+    if (cfg.googleEnabled && cfg.clientId) {
+      document.getElementById('g_id_onload').dataset.clientId = cfg.clientId;
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = s.defer = true;
+      document.head.appendChild(s);
+      document.getElementById('google-wrap').style.display = 'block';
+    }
+  } catch {}
+})();
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const active = document.querySelector('.login-panel.active');
+  if (active.id === 'panel-signin') doSignIn();
+  else doRegister();
+});
+
+// Redirect if already authenticated
+if (API.currentUser() && localStorage.getItem('sp_token')) location.href = 'dashboard.html';
+</script>
+</body>
+</html>

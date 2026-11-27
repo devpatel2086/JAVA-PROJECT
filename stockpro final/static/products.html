@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Products — StockPro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body class="app-layout">
+
+<div id="sidebar-container"></div>
+
+<main class="main-content">
+  <header class="page-header">
+    <div>
+      <div class="page-title"><i class="bi bi-boxes" style="color:#2563eb;margin-right:.4rem"></i>Products</div>
+      <div class="page-subtitle">Manage your product catalogue</div>
+    </div>
+    <div class="page-actions">
+      <button class="sp-btn sp-btn-secondary sp-btn-sm" onclick="exportCSV()">
+        <i class="bi bi-download"></i> Export CSV
+      </button>
+      <button id="add-btn" class="sp-btn sp-btn-primary sp-btn-sm" onclick="openModal()" style="display:none">
+        <i class="bi bi-plus-lg"></i> Add Product
+      </button>
+    </div>
+  </header>
+
+  <div class="page-body">
+    <div class="sp-card">
+      <div class="sp-card-header">
+        <div class="sp-toolbar" style="margin:0;width:100%">
+          <div class="sp-search-wrap" style="flex:1;min-width:220px;max-width:400px">
+            <i class="bi bi-search"></i>
+            <input id="search-input" class="sp-input" type="search" placeholder="Search by name or SKU…" oninput="onSearch(this.value)">
+          </div>
+          <select id="filter-cat" class="sp-select" style="width:auto;min-width:160px" onchange="onSearch(document.getElementById('search-input').value)">
+            <option value="">All Categories</option>
+          </select>
+          <span id="count-info" class="text-sm text-muted"></span>
+        </div>
+      </div>
+      <div class="sp-table-wrap">
+        <table class="sp-table">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product Name</th>
+              <th>Category</th>
+              <th>Grade / Spec</th>
+              <th class="text-right">Unit Price</th>
+              <th class="text-center">Qty</th>
+              <th class="text-center">Reorder</th>
+              <th>Location</th>
+              <th id="actions-col" style="display:none" class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-body"></tbody>
+        </table>
+      </div>
+      <div class="sp-card-footer" id="table-footer"></div>
+    </div>
+  </div>
+</main>
+
+<!-- Add / Edit Modal -->
+<div id="product-overlay" class="sp-overlay" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="sp-modal sp-modal-lg">
+    <div class="sp-modal-header">
+      <span class="sp-modal-title" id="modal-title">Add Product</span>
+      <button class="sp-modal-close" onclick="closeModal()"><i class="bi bi-x"></i></button>
+    </div>
+    <div class="sp-modal-body">
+      <div id="modal-alert" class="sp-alert error" style="display:none"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+        <div class="sp-form-group">
+          <label class="sp-label">SKU <span class="req">*</span></label>
+          <input id="p-sku" class="sp-input" placeholder="STL-001">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Product Name <span class="req">*</span></label>
+          <input id="p-name" class="sp-input" placeholder="Hot-Rolled Steel Plate 10mm">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Category</label>
+          <input id="p-cat" class="sp-input" placeholder="Steel &amp; Metals">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Material Grade / Spec</label>
+          <input id="p-grade" class="sp-input" placeholder="IS 2062 E250">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Unit</label>
+          <select id="p-unit" class="sp-select">
+            <option>KG</option><option>MTR</option><option>PCS</option>
+            <option>BOX</option><option>LTR</option><option>SET</option>
+          </select>
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Unit Price (₹) <span class="req">*</span></label>
+          <input id="p-price" type="number" min="0" step="0.01" class="sp-input" placeholder="85.00">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Initial Quantity <span class="req">*</span></label>
+          <input id="p-qty" type="number" min="0" class="sp-input" placeholder="500">
+        </div>
+        <div class="sp-form-group">
+          <label class="sp-label">Reorder Level <span class="req">*</span></label>
+          <input id="p-reorder" type="number" min="0" class="sp-input" placeholder="100">
+        </div>
+        <div class="sp-form-group" style="grid-column:1/-1">
+          <label class="sp-label">Warehouse Location</label>
+          <input id="p-loc" class="sp-input" placeholder="WH-A / Rack-01">
+        </div>
+      </div>
+    </div>
+    <div class="sp-modal-footer">
+      <button class="sp-btn sp-btn-secondary" onclick="closeModal()">Cancel</button>
+      <button id="save-btn" class="sp-btn sp-btn-primary" onclick="saveProduct()">
+        <i class="bi bi-check-lg"></i> Save Product
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div id="del-overlay" class="sp-overlay" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="sp-modal" style="max-width:420px">
+    <div class="sp-modal-header">
+      <span class="sp-modal-title">Delete Product</span>
+      <button class="sp-modal-close" onclick="document.getElementById('del-overlay').style.display='none'"><i class="bi bi-x"></i></button>
+    </div>
+    <div class="sp-modal-body">
+      <div class="sp-alert warning" style="display:flex">
+        <i class="bi bi-exclamation-triangle"></i>
+        <span>Deleting <strong id="del-name"></strong> is permanent and cannot be undone. All associated stock movements will also be removed.</span>
+      </div>
+    </div>
+    <div class="sp-modal-footer">
+      <button class="sp-btn sp-btn-secondary" onclick="document.getElementById('del-overlay').style.display='none'">Cancel</button>
+      <button id="confirm-del-btn" class="sp-btn sp-btn-danger" onclick="confirmDelete()">
+        <i class="bi bi-trash"></i> Delete
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const user = API.requireAuth();
+if (!user) throw 'unauthenticated';
+UI.renderSidebar('products');
+
+let _products = [];
+let _editId   = null;
+let _delId    = null;
+const isAdmin = API.isAdmin();
+
+if (isAdmin) {
+  document.getElementById('add-btn').style.display = 'flex';
+  document.getElementById('actions-col').style.display = '';
+}
+
+async function loadProducts() {
+  document.getElementById('products-body').innerHTML = UI.loadingRow(isAdmin ? 9 : 8);
+  try {
+    _products = await API.get('/products');
+    populateCategories(_products);
+    renderTable(_products);
+  } catch(e) { UI.toast('Failed to load products: '+e.message,'error'); }
+}
+
+function populateCategories(list) {
+  const cats = [...new Set(list.map(p=>p.category).filter(Boolean))].sort();
+  const sel  = document.getElementById('filter-cat');
+  const val  = sel.value;
+  sel.innerHTML = '<option value="">All Categories</option>' +
+    cats.map(c => `<option ${c===val?'selected':''}>${esc(c)}</option>`).join('');
+}
+
+function onSearch(q) {
+  const cat = document.getElementById('filter-cat').value;
+  q = (q||'').toLowerCase();
+  const filtered = _products.filter(p => {
+    const matchQ   = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+    const matchCat = !cat || p.category === cat;
+    return matchQ && matchCat;
+  });
+  renderTable(filtered);
+}
+
+function renderTable(list) {
+  const tb  = document.getElementById('products-body');
+  const cnt = document.getElementById('count-info');
+  cnt.textContent = `${list.length} of ${_products.length} products`;
+
+  if (!list.length) {
+    tb.innerHTML = UI.emptyRow(isAdmin?9:8,'No products match your search','bi-boxes'); return;
+  }
+
+  tb.innerHTML = list.map(p => {
+    const lowPill  = p.lowStock ? UI.lowStockPill(p.quantity, p.reorderLevel) : '';
+    const actBtns  = isAdmin ? `
+      <td class="text-center">
+        <button class="sp-btn sp-btn-secondary sp-btn-xs sp-btn-icon" title="Edit" onclick="openModal(${p.id})"><i class="bi bi-pencil"></i></button>
+        <button class="sp-btn sp-btn-danger sp-btn-xs sp-btn-icon" title="Delete" onclick="openDelete(${p.id},'${esc(p.name)}')" style="margin-left:4px"><i class="bi bi-trash"></i></button>
+      </td>` : '';
+    return `<tr>
+      <td><span class="font-mono text-sm">${esc(p.sku)}</span></td>
+      <td><span class="product-name">${esc(p.name)}</span>${lowPill}</td>
+      <td><span class="sp-tag">${esc(p.category||'—')}</span></td>
+      <td class="text-muted text-sm">${esc(p.materialGrade||'—')}</td>
+      <td class="text-right fw-600">${UI.fmt$$(p.unitPrice)}</td>
+      <td class="text-center ${p.lowStock?'text-red fw-700':''}">${UI.fmtNum(p.quantity)}</td>
+      <td class="text-center text-muted">${UI.fmtNum(p.reorderLevel)}</td>
+      <td class="text-muted text-sm">${esc(p.location||'—')}</td>
+      ${actBtns}
+    </tr>`;
+  }).join('');
+
+  document.getElementById('table-footer').textContent =
+    `Total inventory value across filtered items: ${UI.fmt$$(list.reduce((s,p)=>s+parseFloat(p.unitPrice||0)*p.quantity,0))}`;
+}
+
+// ── Modal ─────────────────────────────────────────────────
+function openModal(id) {
+  _editId = id || null;
+  document.getElementById('modal-title').textContent = id ? 'Edit Product' : 'Add Product';
+  document.getElementById('modal-alert').style.display = 'none';
+
+  const p = id ? _products.find(x => x.id === id) : {};
+  document.getElementById('p-sku').value    = p.sku       || '';
+  document.getElementById('p-name').value   = p.name      || '';
+  document.getElementById('p-cat').value    = p.category  || '';
+  document.getElementById('p-grade').value  = p.materialGrade || '';
+  document.getElementById('p-unit').value   = p.unit      || 'KG';
+  document.getElementById('p-price').value  = p.unitPrice || '';
+  document.getElementById('p-qty').value    = p.quantity  !== undefined ? p.quantity : '';
+  document.getElementById('p-reorder').value= p.reorderLevel !== undefined ? p.reorderLevel : '';
+  document.getElementById('p-loc').value    = p.location  || '';
+
+  if (id) document.getElementById('p-sku').disabled = true;
+  else    document.getElementById('p-sku').disabled = false;
+
+  document.getElementById('product-overlay').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('product-overlay').style.display = 'none';
+}
+
+async function saveProduct() {
+  const btn = document.getElementById('save-btn');
+  const dto = {
+    sku:          document.getElementById('p-sku').value.trim(),
+    name:         document.getElementById('p-name').value.trim(),
+    category:     document.getElementById('p-cat').value.trim(),
+    materialGrade:document.getElementById('p-grade').value.trim(),
+    unit:         document.getElementById('p-unit').value,
+    unitPrice:    parseFloat(document.getElementById('p-price').value)||0,
+    quantity:     parseInt(document.getElementById('p-qty').value)||0,
+    reorderLevel: parseInt(document.getElementById('p-reorder').value)||0,
+    location:     document.getElementById('p-loc').value.trim()
+  };
+
+  if (!dto.sku||!dto.name) return UI.alertBox('modal-alert','SKU and name are required.');
+
+  UI.btnLoad(btn, true);
+  try {
+    if (_editId) await API.put('/products/'+_editId, dto);
+    else         await API.post('/products', dto);
+    closeModal();
+    UI.toast(_editId ? 'Product updated.' : 'Product created.', 'success');
+    loadProducts();
+  } catch(e) {
+    UI.alertBox('modal-alert', e.message || 'Save failed.');
+  } finally { UI.btnLoad(btn, false); }
+}
+
+// ── Delete ────────────────────────────────────────────────
+function openDelete(id, name) {
+  _delId = id;
+  document.getElementById('del-name').textContent = name;
+  document.getElementById('del-overlay').style.display = 'flex';
+}
+
+async function confirmDelete() {
+  const btn = document.getElementById('confirm-del-btn');
+  UI.btnLoad(btn, true, 'Deleting…');
+  try {
+    await API.del('/products/' + _delId);
+    document.getElementById('del-overlay').style.display = 'none';
+    UI.toast('Product deleted.','success');
+    loadProducts();
+  } catch(e) {
+    UI.toast('Delete failed: '+e.message,'error');
+  } finally { UI.btnLoad(btn, false); }
+}
+
+async function exportCSV() {
+  try {
+    const r = await API.get('/products/export');
+    if (r && r.__csv) {
+      const blob = new Blob([r.data], { type:'text/csv' });
+      const a = Object.assign(document.createElement('a'),
+        { href: URL.createObjectURL(blob), download: r.filename });
+      a.click();
+    } else if (typeof r === 'string') {
+      const blob = new Blob([r], { type:'text/csv' });
+      const a = Object.assign(document.createElement('a'),
+        { href: URL.createObjectURL(blob), download: 'stockpro-products.csv' });
+      a.click();
+    } else {
+      window.location.href = '/api/products/export';
+    }
+  } catch(e) { UI.toast('Export failed: '+e.message,'error'); }
+}
+
+loadProducts();
+</script>
+</body>
+</html>

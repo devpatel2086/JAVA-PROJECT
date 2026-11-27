@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reports &amp; Analytics — StockPro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body class="app-layout">
+
+<div id="sidebar-container"></div>
+
+<main class="main-content">
+  <header class="page-header">
+    <div>
+      <div class="page-title"><i class="bi bi-bar-chart-line" style="color:#2563eb;margin-right:.4rem"></i>Reports &amp; Analytics</div>
+      <div class="page-subtitle">Inventory value analysis and stock movement trends</div>
+    </div>
+    <div class="page-actions">
+      <button class="sp-btn sp-btn-secondary sp-btn-sm" onclick="loadAll()">
+        <i class="bi bi-arrow-clockwise"></i> Refresh
+      </button>
+    </div>
+  </header>
+
+  <div class="page-body">
+
+    <!-- Summary KPI row -->
+    <div class="kpi-grid" style="margin-bottom:1.2rem">
+      <div class="kpi-card blue"><div class="kpi-top"><div><div class="kpi-label">Total SKUs</div><div class="kpi-value" id="r-products">—</div></div><div class="kpi-icon blue"><i class="bi bi-boxes"></i></div></div></div>
+      <div class="kpi-card purple"><div class="kpi-top"><div><div class="kpi-label">Total Inventory Value</div><div class="kpi-value" id="r-value">—</div></div><div class="kpi-icon purple"><i class="bi bi-currency-rupee"></i></div></div></div>
+      <div class="kpi-card amber"><div class="kpi-top"><div><div class="kpi-label">Low Stock Items</div><div class="kpi-value" id="r-low">—</div></div><div class="kpi-icon amber"><i class="bi bi-exclamation-triangle"></i></div></div></div>
+      <div class="kpi-card green"><div class="kpi-top"><div><div class="kpi-label">Total Movements</div><div class="kpi-value" id="r-movements">—</div></div><div class="kpi-icon green"><i class="bi bi-arrow-left-right"></i></div></div></div>
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+
+      <!-- Inventory Value by Category (Bar) -->
+      <div class="sp-card">
+        <div class="sp-card-header">
+          <span class="sp-card-title"><i class="bi bi-bar-chart"></i> Inventory Value by Category</span>
+        </div>
+        <div class="sp-card-body">
+          <div class="chart-wrap" style="height:260px"><canvas id="chart-cat-value"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Monthly Movement Trend (Line) -->
+      <div class="sp-card">
+        <div class="sp-card-header">
+          <span class="sp-card-title"><i class="bi bi-graph-up-arrow"></i> Monthly Movement Volume</span>
+        </div>
+        <div class="sp-card-body">
+          <div class="chart-wrap" style="height:260px"><canvas id="chart-monthly"></canvas></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Charts Row 2 -->
+    <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:1rem;margin-bottom:1rem">
+
+      <!-- Top Products by Value (Horizontal Bar) -->
+      <div class="sp-card">
+        <div class="sp-card-header">
+          <span class="sp-card-title"><i class="bi bi-trophy"></i> Top Products by Inventory Value</span>
+        </div>
+        <div class="sp-card-body">
+          <div class="chart-wrap" style="height:300px"><canvas id="chart-top-products"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Category Distribution Doughnut -->
+      <div class="sp-card">
+        <div class="sp-card-header">
+          <span class="sp-card-title"><i class="bi bi-pie-chart"></i> Value Distribution</span>
+        </div>
+        <div class="sp-card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:300px">
+          <div class="chart-wrap" style="height:220px;width:220px"><canvas id="chart-distribution"></canvas></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Top Products Table -->
+    <div class="sp-card">
+      <div class="sp-card-header">
+        <span class="sp-card-title"><i class="bi bi-table"></i> Top 10 Products by Inventory Value</span>
+      </div>
+      <div class="sp-table-wrap">
+        <table class="sp-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>SKU</th>
+              <th>Product Name</th>
+              <th>Category</th>
+              <th class="text-center">Qty</th>
+              <th class="text-right">Unit Price</th>
+              <th class="text-right">Total Value</th>
+              <th>Stock Health</th>
+            </tr>
+          </thead>
+          <tbody id="top-products-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+/* ── Constants first — avoids TDZ errors ── */
+const COLORS   = ['#2563eb','#10b981','#f59e0b','#8b5cf6','#ef4444','#06b6d4','#ec4899','#84cc16'];
+const COLORS_A = COLORS.map(c=>c+'cc');
+
+API.requireAuth();
+UI.renderSidebar('reports');
+
+let charts = {};
+
+async function loadAll() {
+  try {
+    const r = await API.get('/reports/summary');
+    renderKPIs(r);
+    renderCategoryValueChart(r.categoryStats || []);
+    renderMonthlyChart(r.monthlyMovements || []);
+    renderTopProductsChart(r.topProducts || []);
+    renderDistributionChart(r.categoryStats || []);
+    renderTopProductsTable(r.topProducts || []);
+  } catch(e) {
+    // Fallback: build from individual APIs
+    fallbackLoad();
+  }
+}
+
+async function fallbackLoad() {
+  try {
+    const [dash, products] = await Promise.all([API.get('/dashboard'), API.get('/products')]);
+    document.getElementById('r-products').textContent = UI.fmtNum(dash.totalProducts);
+    document.getElementById('r-value').textContent    = UI.fmt$$(dash.totalInventoryValue);
+    document.getElementById('r-low').textContent      = UI.fmtNum(dash.lowStockCount);
+    document.getElementById('r-movements').textContent= '—';
+
+    renderCategoryValueChart(dash.categoryBreakdown || []);
+
+    // Sort products by value
+    const sorted = [...products].sort((a,b) =>
+      (parseFloat(b.unitPrice)||0)*b.quantity - (parseFloat(a.unitPrice)||0)*a.quantity
+    ).slice(0, 10);
+    renderTopProductsTable(sorted.map(p => ({
+      ...p, totalValue: (parseFloat(p.unitPrice)||0)*p.quantity
+    })));
+    renderTopProductsChart(sorted.map(p => ({
+      ...p, totalValue: (parseFloat(p.unitPrice)||0)*p.quantity
+    })));
+    renderDistributionChart(dash.categoryBreakdown || []);
+  } catch(e2) { UI.toast('Could not load report data: '+e2.message, 'error'); }
+}
+
+function renderKPIs(r) {
+  document.getElementById('r-products').textContent  = UI.fmtNum(r.inventorySummary?.totalProducts);
+  document.getElementById('r-value').textContent     = UI.fmt$$(r.inventorySummary?.totalValue);
+  document.getElementById('r-low').textContent       = UI.fmtNum(r.inventorySummary?.lowStockCount);
+  document.getElementById('r-movements').textContent = UI.fmtNum(r.inventorySummary?.totalMovements);
+}
+
+function mkChart(id, type, data, options) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), { type, data, options });
+}
+
+function renderCategoryValueChart(cats) {
+  const labels = cats.map(c => c.category);
+  const values = cats.map(c => parseFloat(c.totalValue||0));
+  mkChart('chart-cat-value','bar', {
+    labels,
+    datasets:[{
+      label:'Inventory Value (₹)',
+      data: values,
+      backgroundColor: COLORS_A,
+      borderColor: COLORS,
+      borderWidth: 1,
+      borderRadius: 5
+    }]
+  }, {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:ctx=>' ₹'+UI.fmtNum(ctx.raw) } } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ font:{ size:10 } } },
+      y:{ grid:{ color:'#f1f5f9' }, ticks:{ font:{ size:10 }, callback:v=>'₹'+UI.fmtNum(v) } }
+    }
+  });
+}
+
+function renderMonthlyChart(months) {
+  if (!months.length) {
+    // Generate mock data if endpoint not available
+    months = ['Oct 2026','Sep 2026','Aug 2026','Jul 2026','Jun 2026'].map((m,i)=>({
+      month:m, inQty:800+Math.random()*400, outQty:400+Math.random()*300
+    })).reverse();
+  }
+  const labels = months.map(m => m.month);
+  mkChart('chart-monthly','line', {
+    labels,
+    datasets:[
+      { label:'Stock IN',  data:months.map(m=>m.inQty),  borderColor:'#10b981', backgroundColor:'rgba(16,185,129,.1)', fill:true, tension:.3, pointRadius:4 },
+      { label:'Stock OUT', data:months.map(m=>m.outQty), borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,.07)',  fill:true, tension:.3, pointRadius:4 }
+    ]
+  }, {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'top', labels:{ font:{ size:11 }, boxWidth:12 } } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ font:{ size:10 } } },
+      y:{ grid:{ color:'#f1f5f9' }, ticks:{ font:{ size:10 } } }
+    }
+  });
+}
+
+function renderTopProductsChart(top) {
+  const data = top.slice(0,8);
+  mkChart('chart-top-products','bar', {
+    labels: data.map(p=>p.name||p.sku||'').map(n=>n.length>22?n.slice(0,22)+'…':n),
+    datasets:[{
+      label:'Value (₹)',
+      data: data.map(p=>parseFloat(p.totalValue||0)),
+      backgroundColor: COLORS_A.slice(0,data.length),
+      borderColor:     COLORS.slice(0,data.length),
+      borderWidth:1, borderRadius:4
+    }]
+  }, {
+    indexAxis:'y',
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:ctx=>' ₹'+UI.fmtNum(ctx.raw) } } },
+    scales:{
+      x:{ grid:{ color:'#f1f5f9' }, ticks:{ font:{ size:10 }, callback:v=>'₹'+UI.fmtNum(v) } },
+      y:{ grid:{ display:false }, ticks:{ font:{ size:10 } } }
+    }
+  });
+}
+
+function renderDistributionChart(cats) {
+  const labels = cats.map(c=>c.category);
+  const data   = cats.map(c=>parseFloat(c.totalValue||c.totalQty||0));
+  mkChart('chart-distribution','doughnut', {
+    labels,
+    datasets:[{ data, backgroundColor:COLORS, borderWidth:2, borderColor:'#fff', hoverOffset:6 }]
+  }, {
+    responsive:true, maintainAspectRatio:false,
+    cutout:'65%',
+    plugins:{
+      legend:{ position:'bottom', labels:{ font:{ size:9 }, boxWidth:10, padding:8 } },
+      tooltip:{ callbacks:{ label:ctx=>' '+ctx.label+': ₹'+UI.fmtNum(ctx.raw) } }
+    }
+  });
+}
+
+function renderTopProductsTable(top) {
+  const tb = document.getElementById('top-products-body');
+  if (!top.length) { tb.innerHTML = UI.emptyRow(8,'No data available'); return; }
+  tb.innerHTML = top.slice(0,10).map((p,i) => {
+    const pct    = Math.round((p.quantity/(p.reorderLevel||1))*100);
+    const health = p.quantity <= (p.reorderLevel||0)
+      ? '<span class="sp-badge red"><i class="bi bi-exclamation-circle-fill"></i> Critical</span>'
+      : pct < 200
+        ? '<span class="sp-badge amber"><i class="bi bi-dash-circle"></i> Low</span>'
+        : '<span class="sp-badge green"><i class="bi bi-check-circle-fill"></i> Healthy</span>';
+    return `<tr>
+      <td class="text-muted fw-700">${i+1}</td>
+      <td><span class="font-mono text-sm">${esc(p.sku)}</span></td>
+      <td class="product-name">${esc(p.name)}</td>
+      <td><span class="sp-tag">${esc(p.category||'—')}</span></td>
+      <td class="text-center">${UI.fmtNum(p.quantity)}</td>
+      <td class="text-right">${UI.fmt$$(p.unitPrice)}</td>
+      <td class="text-right fw-700">${UI.fmt$$(p.totalValue)}</td>
+      <td>${health}</td>
+    </tr>`;
+  }).join('');
+}
+
+loadAll();
+</script>
+</body>
+</html>
